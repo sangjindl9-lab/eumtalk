@@ -199,7 +199,7 @@ export class MonetizeService {
     if (!claim) return 0;
     const users = await this.db.query<{ user_id: string }>(
       `SELECT p.user_id FROM profiles p JOIN users u ON u.id = p.user_id AND u.status = 'active'
-        WHERE p.last_active_at > now() - interval '30 days'`,
+        WHERE p.last_active_at > now() - interval '30 days' AND NOT u.is_demo`,
     );
     let sent = 0;
     for (const u of users) {
@@ -222,7 +222,8 @@ export class MonetizeService {
   // ── 관리자 단체 알림 ──
 
   private audience(target: any, advertising: boolean) {
-    const where = [`u.status = 'active'`];
+    // 시범(가상) 회원에게는 단체 알림을 보내지 않는다.
+    const where = [`u.status = 'active'`, `NOT u.is_demo`];
     const params: unknown[] = [];
     const add = (v: unknown) => {
       params.push(v);

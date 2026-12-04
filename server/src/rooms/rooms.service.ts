@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
 import { ContentFilter } from '../common/content-filter';
 import { bad, conflict, forbidden, notFound } from '../common/errors';
-import { isUuid, str } from '../common/validate';
+import { isUuid, str, intIn } from '../common/validate';
 import { appendMessage, ChatService, MessageDto } from '../chat/chat.service';
 import { Db, Q } from '../db/db';
 import { MediaService } from '../media/media.service';
@@ -121,7 +121,17 @@ export class RoomsService {
         where.push(`(r.title ILIKE ${k} OR rg.name ILIKE ${k} OR EXISTS (SELECT 1 FROM unnest(r.tags) t WHERE t ILIKE ${k}))`);
       }
     }
-    const rows = await this.db.query<any>(`${this.SELECT} WHERE ${where.join(' AND ')} ORDER BY (r.kind = 'region') DESC, c.last_message_at DESC LIMIT 100`, params);
+    const limit = intIn(qy.limit, 120, 1, 300);
+    const offset = intIn(qy.offset, 0, 0, 2000);
+    // 목록 위쪽에는 내 지역 방이 먼저 오게 한다(전체 보기에서도 낯선 지역만 보이지 않도록).
+    const me = await this.db.one<{ region_id: string }>('SELECT region_id FROM profiles WHERE user_id = $1', [userId]);
+    const myRegion = add(me?.region_id ?? '');
+    const rows = await this.db.query<any>(
+      `${this.SELECT} WHERE ${where.join(' AND ')}
+        ORDER BY (r.region_id = ${myRegion}) DESC, (r.kind = 'region') DESC, c.last_message_at DESC
+        LIMIT ${limit} OFFSET ${offset}`,
+      params,
+    );
     return { items: rows.map((r) => this.mapRoom(r)) };
   }
 

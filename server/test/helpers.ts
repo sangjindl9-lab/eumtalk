@@ -25,7 +25,9 @@ export async function resetDb() {
 export async function startServer(env: Record<string, string> = {}, opts: { autoMigrate?: boolean; port?: number; primary?: boolean } = {}) {
   const cfg = loadConfig({
     APP_ENV: 'development', PORT: '0', DATABASE_URL: DB_URL, REDIS_URL, ADMIN_TOKEN: 'test-admin',
-    ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, MEDIA_DIR: `/tmp/eumtalk-test-media-${process.pid}`, ...env,
+    ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.password, MEDIA_DIR: `/tmp/eumtalk-test-media-${process.pid}`,
+    // 시범(가상) 회원·글은 시험 DB를 비워 둔 상태로 가정하고 기본으로 끈다.
+    DEMO_SEED: 'off', ...env,
   } as any);
   const app = await createServer(cfg, { logger: false, autoMigrate: opts.autoMigrate });
   const port = (app.getHttpServer().address() as any).port as number;

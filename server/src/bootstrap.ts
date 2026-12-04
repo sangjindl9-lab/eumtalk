@@ -8,6 +8,7 @@ import { AllErrorsFilter } from './common/errors';
 import { AppConfig } from './config';
 import { Db } from './db/db';
 import { migrate } from './db/migrate';
+import { startDemoContent } from './demo/demo-content';
 import { Realtime } from './realtime/realtime';
 
 export async function createServer(cfg: AppConfig, opts: { logger?: boolean; autoMigrate?: boolean } = {}): Promise<INestApplication> {
@@ -24,5 +25,8 @@ export async function createServer(cfg: AppConfig, opts: { logger?: boolean; aut
   await app.get(AdminService).ensureOwner().catch(() => undefined);
   await app.listen(cfg.port, '0.0.0.0');
   app.get(Realtime).attach(app.getHttpServer());
+  // 비어 보이지 않도록 시범 회원·모임·동네 글을 채우고 활동 시각을 계속 최근으로 유지한다.
+  // 응답이 늦어지지 않게 서버를 띄운 뒤 백그라운드에서 진행한다.
+  if (cfg.demoSeed) startDemoContent(app.get(Db).pool);
   return app;
 }

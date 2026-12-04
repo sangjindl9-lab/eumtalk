@@ -49,6 +49,8 @@ export interface AppConfig {
   portone: { storeId: string; channelKey: string; apiSecret: string; apiBase: string };
   vision: { apiKey: string | null; apiBase: string };
   fcm: { tokenUrl: string; apiBase: string };
+  /** 비어 있는 서비스를 채우는 시범 회원·모임·동네 글을 넣고 계속 최근처럼 유지할지 */
+  demoSeed: boolean;
   adminEmail: string | null;
   adminPassword: string | null;
   blockedWords: string[];
@@ -208,6 +210,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     vision: { apiKey: env.GOOGLE_VISION_API_KEY || null, apiBase: (env.GOOGLE_VISION_API_BASE || 'https://vision.googleapis.com').replace(/\/$/, '') },
     fcm: { tokenUrl: env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token', apiBase: (env.FCM_API_BASE || 'https://fcm.googleapis.com').replace(/\/$/, '') },
+    // 시범 데이터: 개발 환경은 기본 꺼짐(통합 시험이 빈 DB를 전제로 한다), 그 외에는 기본 켜짐.
+    demoSeed: ['on', 'true', '1'].includes((env.DEMO_SEED || '').toLowerCase())
+      ? true
+      : ['off', 'false', '0'].includes((env.DEMO_SEED || '').toLowerCase())
+        ? false
+        : appEnv !== 'development',
     adminEmail: env.ADMIN_EMAIL || null,
     adminPassword: env.ADMIN_PASSWORD || null,
     blockedWords: (env.BLOCKED_WORDS || '').split(',').map((w) => w.trim()).filter(Boolean),
