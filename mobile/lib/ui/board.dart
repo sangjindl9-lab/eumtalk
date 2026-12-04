@@ -108,6 +108,7 @@ class _BoardTabState extends State<BoardTab> {
       appBar: AppBar(
         title: const Text('동네'),
         actions: [
+          RefreshAction(onRefresh: _load),
           PopupMenuButton<String>(
             icon: const Icon(Icons.place_outlined),
             tooltip: '지역 범위',

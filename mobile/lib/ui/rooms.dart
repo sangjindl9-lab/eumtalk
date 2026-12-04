@@ -173,7 +173,7 @@ class _RoomsTabState extends State<RoomsTab> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('모임')),
+      appBar: AppBar(title: const Text('모임'), actions: [RefreshAction(onRefresh: _load), const SizedBox(width: 4)]),
       floatingActionButton: FloatingActionButton.extended(onPressed: _create, icon: const Icon(Icons.add), label: const Text('방 만들기')),
       body: ContentWidth(
         child: Column(

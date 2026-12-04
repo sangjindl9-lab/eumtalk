@@ -55,6 +55,7 @@ class ChatsTab extends StatelessWidget {
       appBar: AppBar(
         title: const Text('대화'),
         actions: [
+          RefreshAction(onRefresh: () => AppScope.read(context).refreshInbox()),
           TextButton(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SentGreetingsPage())),
             child: const Text('보낸 인사'),

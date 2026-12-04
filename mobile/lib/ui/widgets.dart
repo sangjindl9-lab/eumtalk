@@ -410,3 +410,39 @@ class PillChip extends StatelessWidget {
     );
   }
 }
+
+/// 화면 위쪽(앱바) 새로고침 버튼: 누르면 서버에서 지금 화면을 다시 불러오고, 도는 동안 빙글 표시를 한다.
+class RefreshAction extends StatefulWidget {
+  const RefreshAction({super.key, required this.onRefresh});
+  final Future<void> Function() onRefresh;
+
+  @override
+  State<RefreshAction> createState() => _RefreshActionState();
+}
+
+class _RefreshActionState extends State<RefreshAction> {
+  bool _busy = false;
+
+  Future<void> _run() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.onRefresh();
+    } catch (_) {
+      // 화면별 오류 표시는 각 화면이 맡는다.
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: '새로고침',
+      onPressed: _busy ? null : _run,
+      icon: _busy
+          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.refresh),
+    );
+  }
+}

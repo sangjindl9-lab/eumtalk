@@ -102,6 +102,7 @@ class MeTab extends StatelessWidget {
       appBar: AppBar(
         title: const Text('내 정보'),
         actions: [
+          RefreshAction(onRefresh: () => AppScope.read(context).refreshMe()),
           Badge(
             isLabelVisible: app.unreadNotices > 0,
             label: Text('${app.unreadNotices}'),

@@ -455,6 +455,7 @@ class _NearbyTabState extends State<NearbyTab> {
       appBar: AppBar(
         title: const Text('주변'),
         actions: [
+          RefreshAction(onRefresh: _load),
           IconButton(
             onPressed: () async {
               if (await showBoostSheet(context)) _load();
