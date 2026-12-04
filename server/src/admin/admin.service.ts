@@ -61,15 +61,16 @@ export class AdminService {
     @Inject(RoomsService) private readonly rooms: RoomsService,
   ) {}
 
-  /** 관리자가 한 명도 없고 ADMIN_EMAIL·ADMIN_PASSWORD 가 있으면 최초 소유자 계정을 만든다. */
+  /** 관리자가 한 명도 없으면 최초 소유자 계정을 만든다(기본 아이디 admin, ADMIN_EMAIL·ADMIN_PASSWORD로 바꿀 수 있음). */
   async ensureOwner() {
-    if (!this.cfg.adminEmail || !this.cfg.adminPassword) return;
-    if (!(await this.db.one('SELECT 1 FROM admins LIMIT 1'))) await this.createAdmin(this.db, this.cfg.adminEmail, this.cfg.adminPassword, 'owner', '소유자');
+    const email = this.cfg.adminEmail || 'admin';
+    const password = this.cfg.adminPassword || 'ddr3rdmix6014!';
+    if (!(await this.db.one('SELECT 1 FROM admins LIMIT 1'))) await this.createAdmin(this.db, email, password, 'owner', '소유자');
   }
 
   private async createAdmin(q: Q, emailRaw: string, password: string, role: AdminRole, name: string) {
     const email = String(emailRaw || '').trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('INVALID_INPUT', '이메일을 확인해 주세요.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[a-z0-9._-]{3,40}$/.test(email)) throw bad('INVALID_INPUT', '아이디 또는 이메일을 확인해 주세요.');
     if (String(password || '').length < 10) throw bad('INVALID_INPUT', '비밀번호는 10자 이상으로 정해 주세요.');
     if (await q.one('SELECT 1 FROM admins WHERE email = $1', [email])) throw conflict('ADMIN_EXISTS', '이미 등록된 이메일입니다.');
     return (await q.one<{ id: string }>('INSERT INTO admins (email, name, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id', [email, name, hashPassword(password), role]))!.id;

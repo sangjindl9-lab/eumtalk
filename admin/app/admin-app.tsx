@@ -115,8 +115,8 @@ export default function AdminApp({ apiBase }: { apiBase: string }) {
               <input id="name" name="name" />
             </>
           )}
-          <label htmlFor="email">이메일</label>
-          <input id="email" name="email" type="email" required />
+          <label htmlFor="email">아이디(이메일)</label>
+          <input id="email" name="email" type="text" autoComplete="username" required />
           <label htmlFor="password">비밀번호{needsSetup ? ' (10자 이상)' : ''}</label>
           <input id="password" name="password" type="password" required minLength={needsSetup ? 10 : 1} />
           {error && <p className="bad">{error}</p>}
