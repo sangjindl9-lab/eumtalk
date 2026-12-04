@@ -1,6 +1,9 @@
 'use client';
 
-import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
+import { createContext, FormEvent, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+
+/** 화면 위쪽 새로고침 버튼: 누르면 지금 화면을 서버에서 다시 불러온다. */
+const RefreshCtx = createContext<{ refresh: () => void; at: Date | null; busy: boolean }>({ refresh: () => undefined, at: null, busy: false });
 
 type Row = Record<string, any>;
 interface Admin {
@@ -40,6 +43,15 @@ export default function AdminApp({ apiBase }: { apiBase: string }) {
   const [token, setToken] = useState('');
   const [admin, setAdmin] = useState<Admin | null>(null);
   const [section, setSection] = useState('status');
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    setRefreshKey((k) => k + 1);
+    setRefreshedAt(new Date());
+    setTimeout(() => setRefreshing(false), 600);
+  }, []);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -137,7 +149,10 @@ export default function AdminApp({ apiBase }: { apiBase: string }) {
         <div className="brand">이음톡 관리자</div>
         <nav>
           {visible.map((s) => (
-            <a key={s.id} className={s.id === current.id ? 'active' : ''} onClick={() => setSection(s.id)}>
+            <a key={s.id} className={s.id === current.id ? 'active' : ''} onClick={() => {
+                setSection(s.id);
+                setRefreshedAt(null);
+              }}>
               {s.label}
             </a>
           ))}
@@ -158,7 +173,8 @@ export default function AdminApp({ apiBase }: { apiBase: string }) {
           로그아웃
         </button>
       </aside>
-      <main key={current.id}>
+      <RefreshCtx.Provider value={{ refresh, at: refreshedAt, busy: refreshing }}>
+      <main key={`${current.id}:${refreshKey}`}>
         {current.id === 'status' && <Status call={call} />}
         {current.id === 'reports' && <Reports call={call} />}
         {current.id === 'appeals' && <Appeals call={call} />}
@@ -177,6 +193,7 @@ export default function AdminApp({ apiBase }: { apiBase: string }) {
         {current.id === 'admins' && <Admins call={call} />}
         {current.id === 'audit' && <Audit call={call} />}
       </main>
+      </RefreshCtx.Provider>
     </div>
   );
 }
@@ -209,11 +226,26 @@ function Page({ title, sub, actions, error, children }: { title: string; sub?: R
           <h1>{title}</h1>
           {sub && <p className="secondary">{sub}</p>}
         </div>
-        <div className="actions">{actions}</div>
+        <div className="actions">
+          {actions}
+          <RefreshButton />
+        </div>
       </header>
       {error && <div className="alert">{error}</div>}
       {children}
     </>
+  );
+}
+
+function RefreshButton() {
+  const { refresh, at, busy } = useContext(RefreshCtx);
+  return (
+    <span className="refresh">
+      {at && <span className="muted mono">{at.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} 새로고침</span>}
+      <button type="button" onClick={refresh} disabled={busy} title="서버에서 이 화면을 다시 불러옵니다">
+        <span className={busy ? 'spin' : ''}>⟳</span> 새로고침
+      </button>
+    </span>
   );
 }
 

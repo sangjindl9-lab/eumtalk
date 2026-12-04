@@ -147,3 +147,10 @@ label.check input { width: auto !important; }
 .picklist li:first-child { border-top: 0; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent, #2f6b5e); cursor: pointer; text-decoration: underline; }
 .ok { color: var(--accent); }
+
+/* 새로고침 버튼 */
+.refresh { display: inline-flex; align-items: center; gap: 8px; }
+.refresh .muted { font-size: 12px; }
+.refresh button span { display: inline-block; }
+.refresh .spin { animation: spin 0.6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
