@@ -11,7 +11,7 @@ import { api, DB_URL, resetDb, signup, startServer } from './helpers';
 test('시범 데이터: 지역마다 주변인 20~30명, 동네·장터·모임이 수백 개, 최근 활동으로 채워진다', async () => {
   await resetDb();
   // 서버 기동 시 자동 채우기는 끄고, 시험이 직접 채운다(다른 시험과 시간이 겹치지 않게).
-  await startServer({ DEMO_SEED: 'off' });
+  const started = await startServer({ DEMO_SEED: 'off' });
   const pool = new Pool({ connectionString: DB_URL });
   try {
     const summary = await ensureDemoContent(pool);
@@ -86,5 +86,6 @@ test('시범 데이터: 지역마다 주변인 20~30명, 동네·장터·모임�
     assert.ok((messages.body.items as any[]).length >= 5, '지난 대화가 남아 있다');
   } finally {
     await pool.end();
+    await started.app.close();
   }
 });
