@@ -29,7 +29,7 @@ services:
       - key: IDENTITY_PROVIDER
         value: anonymous
       - key: SIGNUP_GRANT_POINTS
-        value: "100000"
+        value: "100"
       - key: DATABASE_URL
         fromDatabase:
           name: eumtalk-db

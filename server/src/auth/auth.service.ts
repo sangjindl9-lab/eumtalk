@@ -247,7 +247,7 @@ export class AuthService {
         await q.query('INSERT INTO point_wallets (user_id, balance) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET balance = point_wallets.balance + $2', [user.id, pts]);
         await q.query(
           `INSERT INTO point_ledger (user_id, delta, balance_after, type, reason, idem_key)
-           VALUES ($1, $2, $2, 'grant', '시험 서버 가입 포인트', $3)`,
+           VALUES ($1, $2, $2, 'grant', '가입 축하 포인트', $3)`,
           [user.id, pts, `signup-grant:${user.id}`],
         );
       }
