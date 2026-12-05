@@ -92,7 +92,8 @@ class _NearbyTabState extends State<NearbyTab> {
     final app = AppScope.read(context);
     setState(() => _loadingMore = true);
     try {
-      final res = await app.api.get('/v1/nearby', query: _query(_items.length));
+      // 내 카드(부스트)는 서버가 offset 0에만 붙이므로, 다음 쪽 offset은 내 카드를 뺀 수로 센다.
+      final res = await app.api.get('/v1/nearby', query: _query(_items.where((p) => !p.isSelf).length));
       if (!mounted) return;
       final more = (res['items'] as List).map((e) => PublicProfile.fromJson(e as Map<String, dynamic>)).toList();
       final have = _items.map((p) => p.userId).toSet();
