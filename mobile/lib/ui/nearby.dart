@@ -4,7 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import '../core/api.dart';
 import '../core/models.dart';
 import 'bulk_note.dart';
-import 'monetize.dart' show BoostTag, TodayPicksStrip, VipBadge, showBoostSheet;
+import 'monetize.dart' show BoostTag, SelfTag, TodayPicksStrip, VipBadge, showBoostSheet;
 import 'profile_page.dart';
 import 'widgets.dart';
 
@@ -548,12 +548,17 @@ class _PersonCard extends StatelessWidget {
     final t = Theme.of(context);
     final p = profile;
     final meta = p.ageBand;
-    final place = [p.proximityLabel, if (p.proximity != 'far' && p.proximity != 'same_region') p.regionName].join(' · ');
+    final place = p.isSelf ? '내 프로필' : [p.proximityLabel, if (p.proximity != 'far' && p.proximity != 'same_region') p.regionName].join(' · ');
     return Card(
       clipBehavior: Clip.antiAlias,
       shape: p.boosted ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: t.colorScheme.primary, width: 1.5)) : null,
       child: InkWell(
         onTap: () async {
+          // 부스트 중 내 카드는 내 프로필이므로 상대 프로필 화면으로 열지 않는다.
+          if (p.isSelf) {
+            showMessage(context, '내 프로필은 아래 "내 정보"에서 볼 수 있어요.');
+            return;
+          }
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => ProfilePage(userId: p.userId, preview: p),
@@ -577,6 +582,7 @@ class _PersonCard extends StatelessWidget {
                       spacing: 8,
                       children: [
                         Text(p.nickname, style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                        if (p.isSelf) const SelfTag(),
                         GenderMark(p.gender),
                         if (p.vip) const VipBadge(),
                         Text(meta, style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant)),

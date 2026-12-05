@@ -19,7 +19,8 @@ class PublicProfile {
       activity = j['activity'] as String?,
       acceptsGreetings = (j['acceptsGreetings'] ?? true) as bool,
       boosted = (j['boosted'] ?? false) as bool,
-      vip = (j['vip'] ?? false) as bool;
+      vip = (j['vip'] ?? false) as bool,
+      isSelf = (j['isSelf'] ?? false) as bool;
 
   final String userId;
   final String nickname;
@@ -40,6 +41,9 @@ class PublicProfile {
 
   /// VIP 구독 회원
   final bool vip;
+
+  /// 부스트 중 내 프로필 카드인지(목록 맨 위 내 카드)
+  final bool isSelf;
 
   /// 거리는 넓은 범위 문구로만 보여준다.
   String get proximityLabel {
@@ -135,6 +139,7 @@ class Me {
       leaveFootprints = (j['leaveFootprints'] ?? true) as bool,
       marketingConsentAt = j['marketingConsentAt'] as String?,
       boostUntil = j['boostUntil'] == null ? null : DateTime.tryParse(j['boostUntil'] as String),
+      boostMinutes = (j['boostMinutes'] ?? 5) as int,
       vip = (j['vip'] ?? false) as bool,
       browse = (j['browse'] as Map?)?.cast<String, dynamic>(),
       status = (j['status'] ?? 'active') as String,
@@ -158,6 +163,9 @@ class Me {
   final bool leaveFootprints;
   final String? marketingConsentAt;
   final DateTime? boostUntil;
+
+  /// 프로필 부스트 지속 시간(분). 서버 설정값을 따른다.
+  final int boostMinutes;
   final bool vip;
   final String? photoMediaId;
 

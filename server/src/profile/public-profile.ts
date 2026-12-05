@@ -24,6 +24,8 @@ export interface PublicProfile {
   boosted: boolean;
   /** VIP 구독 회원 배지 */
   vip: boolean;
+  /** 내 프로필 카드인지(부스트 중일 때 내 화면 목록 맨 위에 내 카드를 함께 준다) */
+  isSelf: boolean;
 }
 
 export interface ListFilter {
@@ -147,5 +149,6 @@ export async function selectPublicProfiles(q: Q, f: ListFilter): Promise<PublicP
     acceptsGreetings: r.accept_greetings,
     boosted: r.boosted === true,
     vip: r.vip === true,
+    isSelf: false,
   }));
 }

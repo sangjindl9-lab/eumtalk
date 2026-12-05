@@ -5,8 +5,9 @@ import { bad, conflict, forbidden, notFound } from '../common/errors';
 import { intIn, optBool, uuid } from '../common/validate';
 import { ContentFilter } from '../common/content-filter';
 import { Db } from '../db/db';
+import { BOOST_MINUTES } from '../growth/monetize.service';
 import { MediaService } from '../media/media.service';
-import { selectPublicProfiles } from './public-profile';
+import { selectPublicProfiles, PublicProfile } from './public-profile';
 
 const NICKNAME = /^[가-힣a-zA-Z0-9_]{2,12}$/;
 const AGE_BANDS = ['20대', '30대', '40대', '50대', '60대 이상'];
@@ -60,6 +61,7 @@ export class ProfileController {
       leaveFootprints: r.leave_footprints,
       marketingConsentAt: r.marketing_consent_at ? new Date(r.marketing_consent_at).toISOString() : null,
       boostUntil: r.boost_until && new Date(r.boost_until) > new Date() ? new Date(r.boost_until).toISOString() : null,
+      boostMinutes: BOOST_MINUTES,
       vip: !!(await this.db.one(`SELECT 1 FROM subscriptions WHERE user_id = $1 AND status = 'active' AND expires_at > now()`, [r.user_id])),
       browse: r.browse_until && new Date(r.browse_until) > new Date() ? { regionId: r.browse_region_id, regionName: r.browse_region_name, until: new Date(r.browse_until).toISOString() } : null,
       status: r.user_status,
@@ -188,23 +190,48 @@ export class ProfileController {
     }
     const list = (v: unknown) => (typeof v === 'string' && v ? v.split(',').slice(0, 10) : undefined);
     const genders = list(qy.genders)?.filter((g) => g === 'male' || g === 'female');
+    const ageBands = list(qy.ageBands);
+    const interestIds = list(qy.interestIds);
+    const sort = qy.sort === 'recent' ? 'recent' : 'near';
     const items = await selectPublicProfiles(this.db, {
       viewerId: userId,
       requireVisible: true,
       genders: genders?.length ? genders : undefined,
       scope,
       regionId,
-      ageBands: list(qy.ageBands),
-      interestIds: list(qy.interestIds),
-      sort: qy.sort === 'recent' ? 'recent' : 'near',
+      ageBands,
+      interestIds,
+      sort,
       limit: limit + 1,
       offset,
     });
     const hasMore = items.length > limit;
     const page = items.slice(0, limit);
+    // 부스트 중인 내 프로필은 내 화면의 주변 목록 맨 위에도 보여 준다.
+    // (앱을 새로 설치하지 않아도 서버 응답만으로 보이도록 서버에서 내 카드를 함께 내려보낸다.)
+    let selfCard: PublicProfile | null = null;
+    if (offset === 0 && !regionId) {
+      const mine = await this.db.one<{ boost_until: Date | null; show_in_nearby: boolean }>(
+        'SELECT boost_until, show_in_nearby FROM profiles WHERE user_id = $1',
+        [userId],
+      );
+      if (mine?.show_in_nearby && mine.boost_until && new Date(mine.boost_until) > new Date()) {
+        const [p] = await selectPublicProfiles(this.db, {
+          viewerId: userId,
+          onlyUserId: userId,
+          requireVisible: true,
+          genders: genders?.length ? genders : undefined,
+          ageBands,
+          interestIds,
+          limit: 1,
+        });
+        if (p) selfCard = { ...p, isSelf: true };
+      }
+    }
+    const rows = selfCard ? [selfCard, ...page] : page;
     // 사람이 적을 때 가짜 회원으로 채우지 않고, 범위를 넓히거나 모임을 찾아보도록 안내만 한다.
     const suggestWiden = offset === 0 && page.length < 5 && scope !== 'all' && !regionId;
-    return { items: page, hasMore, scope, suggestWiden };
+    return { items: rows, hasMore, scope, suggestWiden };
   }
 
   @Get('users/:id')

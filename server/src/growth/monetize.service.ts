@@ -7,13 +7,14 @@ import { selectPublicProfiles } from '../profile/public-profile';
 import { PushService } from '../push/push.service';
 import { GrowthService } from './growth.service';
 
-const BOOST_MINUTES = 30;
+/** 프로필 부스트 지속 시간(분). 앱·API 문구도 이 값을 따른다. */
+export const BOOST_MINUTES = 5;
 const kstDay = (d = new Date()) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
 const kstHour = (d = new Date()) => new Date(d.getTime() + 9 * 3600_000).getUTCHours();
 
 /**
  * 수익·재방문 기능.
- * - 프로필 부스트: 포인트로 30분 동안 주변 사람 목록 맨 위에 노출
+ * - 프로필 부스트: 포인트로 5분 동안 주변 사람 목록 맨 위에 노출
  * - 포인트 선물: 1대1 대화 상대에게 포인트를 보낸다(현금화는 불가, 받은 사람은 앱 안에서만 사용)
  * - 나를 본 사람: 오늘·이번 주 방문자 수는 무료, 누가 봤는지는 포인트(또는 VIP)로 24시간 열람
  * - 오늘의 추천 친구: 매일 정해진 시각에 같은 지역 회원 몇 명을 골라 알림

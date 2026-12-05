@@ -41,6 +41,21 @@ class BoostTag extends StatelessWidget {
   }
 }
 
+/// 내 카드 표시(부스트 중 내 프로필이 주변 목록 맨 위에 보일 때)
+class SelfTag extends StatelessWidget {
+  const SelfTag({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(color: t.colorScheme.primaryContainer, borderRadius: BorderRadius.circular(6)),
+      child: Text('나', style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.onPrimaryContainer, fontWeight: FontWeight.w700)),
+    );
+  }
+}
+
 /// 프로필 부스트 안내·구매 시트. 부스트했으면 true.
 Future<bool> showBoostSheet(BuildContext context) async {
   final app = AppScope.read(context);

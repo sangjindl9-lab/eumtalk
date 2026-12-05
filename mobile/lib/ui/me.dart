@@ -177,7 +177,7 @@ class MeTab extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.rocket_launch_outlined),
               title: const Text('내 프로필 띄우기'),
-              subtitle: Text(me.boostUntil != null && me.boostUntil!.isAfter(DateTime.now()) ? '부스트 중 · ${TimeOfDay.fromDateTime(me.boostUntil!.toLocal()).format(context)}까지' : '30분 동안 주변 사람 맨 위에 보여요'),
+              subtitle: Text(me.boostUntil != null && me.boostUntil!.isAfter(DateTime.now()) ? '부스트 중 · ${TimeOfDay.fromDateTime(me.boostUntil!.toLocal()).format(context)}까지' : '${me.boostMinutes}분 동안 주변 사람 맨 위에 보여요'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => showBoostSheet(context),
             ),

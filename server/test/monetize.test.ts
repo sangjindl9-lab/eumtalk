@@ -27,17 +27,35 @@ test('프로필 부스트·VIP: 목록 맨 위, VIP 할인·배지, 숨김 프�
   await give(a.userId, 500);
   const q0 = await api('GET', '/v1/me/boost', a.token);
   assert.equal(q0.body.unitPrice, 50);
+  assert.equal(q0.body.minutes, 5); // 부스트 지속 시간은 5분
   assert.equal(q0.body.boostUntil, null);
   const b = await api('POST', '/v1/me/boost', a.token);
   assert.equal(b.status, 200, JSON.stringify(b.body));
   assert.equal(b.body.cost, 50);
   assert.equal(await balance(a.token), 450);
+  // 부스트는 5분 뒤에 끝난다(30분이 아니다)
+  const leftSec = (Date.parse(b.body.boostUntil) - Date.now()) / 1000;
+  assert.ok(leftSec > 4 * 60 && leftSec <= 5 * 60 + 5, `남은 시간 ${leftSec}초`);
   // 다른 회원이 더 최근에 활동했어도 부스트한 회원이 맨 위
   for (const o of others) await api('GET', '/v1/me', o.token);
   const list = await api('GET', '/v1/nearby?sort=recent', viewer.token);
   assert.equal(list.body.items[0].userId, a.userId);
   assert.equal(list.body.items[0].boosted, true);
+  assert.equal(list.body.items[0].isSelf, false);
+  // 본인이 부스트 중이면 내 화면의 주변 목록 맨 위에도 내 카드가 보인다
+  const mine = await api('GET', '/v1/nearby', a.token);
+  assert.equal(mine.status, 200, JSON.stringify(mine.body));
+  assert.equal(mine.body.items[0].userId, a.userId);
+  assert.equal(mine.body.items[0].isSelf, true);
+  assert.equal(mine.body.items[0].boosted, true);
+  assert.equal(mine.body.items.filter((i: any) => i.userId === a.userId).length, 1);
+  assert.ok((await api('GET', '/v1/nearby?sort=recent', a.token)).body.items[0].userId === a.userId);
+  // 부스트하지 않은 회원의 목록에는 본인이 없다
+  assert.ok(!(await api('GET', '/v1/nearby', viewer.token)).body.items.some((i: any) => i.userId === viewer.userId));
+  // 성별 필터가 내 성별과 다르면 내 카드는 빠진다(a 는 남성)
+  assert.ok(!(await api('GET', '/v1/nearby?genders=female', a.token)).body.items.some((i: any) => i.userId === a.userId));
   assert.equal((await api('GET', '/v1/me', a.token)).body.boostUntil !== null, true);
+  assert.equal((await api('GET', '/v1/me', a.token)).body.boostMinutes, 5);
 
   // VIP: 30% 할인, 배지, 나를 본 사람 무료
   await vip(a.userId);
