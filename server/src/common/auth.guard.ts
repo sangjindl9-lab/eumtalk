@@ -6,6 +6,19 @@ import { Db } from '../db/db';
 const lastTouch = new Map<string, number>();
 const lastAccess = new Map<string, number>();
 
+// 방문자 카운터(eum-visitors)에 '오늘 접속한 회원'을 알린다. 회원 ID 는 해시로만 보내고, 실패해도 무시한다.
+const VISITOR_URL = process.env.VISITOR_COUNTER_URL || 'https://eum-visitors-production.up.railway.app/api/app-hit';
+const VISITOR_KEY = process.env.VISITOR_COUNTER_KEY || '';
+function reportVisit(userId: string, platform: string | null) {
+  if (!VISITOR_KEY) return;
+  fetch(VISITOR_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-key': VISITOR_KEY },
+    body: JSON.stringify({ app: 'eumtalk.app', uid: sha256(`eumtalk|${userId}`), platform }),
+    signal: AbortSignal.timeout(3000),
+  }).catch(() => undefined);
+}
+
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(@Inject(Db) private readonly db: Db) {}
@@ -56,6 +69,7 @@ export class AuthGuard implements CanActivate {
           platform,
         ])
         .catch(() => undefined);
+      reportVisit(row.user_id, platform);
     }
 
     // 최근 활동 시각은 1분에 한 번만 갱신한다.
