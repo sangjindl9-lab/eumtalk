@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
-import 'points.dart' show PointsPage;
+import 'points.dart' show PointsPage, purchasesEnabled;
 import 'widgets.dart';
 
 /// 전체 쪽지: 지역(내 주변·시·도·시·군·구), 성별, 인원(10~50명)을 골라 한 번에 인사(쪽지)를 보낸다.
@@ -83,7 +83,7 @@ class _BulkNotePageState extends State<BulkNotePage> {
     if (p == null) return;
     final n = (p['targetCount'] as num).toInt();
     if (p['enough'] != true) {
-      showMessage(context, '포인트가 부족해요. 충전 화면으로 이동합니다.');
+      showMessage(context, purchasesEnabled ? '포인트가 부족해요. 충전 화면으로 이동합니다.' : '포인트가 부족해요. 포인트 화면으로 이동합니다.');
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PointsPage()));
       _refresh();
       return;
@@ -199,7 +199,7 @@ class _BulkNotePageState extends State<BulkNotePage> {
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
               onPressed: _sending || _loading || n == 0 ? null : _send,
               icon: const Icon(Icons.send_outlined),
-              label: Text(p == null || n == 0 ? '보내기' : p['enough'] == true ? '$n명에게 보내기 (${comma(p['cost'] as num)}P)' : '포인트 충전하고 보내기'),
+              label: Text(p == null || n == 0 ? '보내기' : p['enough'] == true ? '$n명에게 보내기 (${comma(p['cost'] as num)}P)' : (purchasesEnabled ? '포인트 충전하고 보내기' : '포인트가 부족해요')),
             ),
           ],
         ),

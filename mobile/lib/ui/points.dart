@@ -16,6 +16,11 @@ class PointsPage extends StatefulWidget {
   State<PointsPage> createState() => _PointsPageState();
 }
 
+/// iOS 첫 출시판은 앱 내 결제 없이 출시한다(포인트는 가입·출석·초대로 받는다).
+/// App Store 앱 내 구입 상품을 등록하면 true 로 바꾼다.
+const bool kIosPurchasesEnabled = false;
+bool get purchasesEnabled => !Platform.isIOS || kIosPurchasesEnabled;
+
 class _PointsPageState extends State<PointsPage> {
   Json? _overview;
   List<Json> _ledger = const [];
@@ -30,7 +35,7 @@ class _PointsPageState extends State<PointsPage> {
   void initState() {
     super.initState();
     // 구매 완료·복원 이벤트를 받는다. 결제 직후 앱이 꺼졌다 켜져도 스토어가 같은 이벤트를 다시 보내 준다.
-    _sub = InAppPurchase.instance.purchaseStream.listen(_onPurchases, onError: (Object _) {});
+    if (purchasesEnabled) _sub = InAppPurchase.instance.purchaseStream.listen(_onPurchases, onError: (Object _) {});
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -51,7 +56,7 @@ class _PointsPageState extends State<PointsPage> {
         _ledger = (l['items'] as List).cast<Json>();
         _error = null;
       });
-      if (!_storeChecked) _loadStore((o['products'] as List).cast<Json>().map((p) => p['id'] as String).toSet());
+      if (!_storeChecked && purchasesEnabled) _loadStore((o['products'] as List).cast<Json>().map((p) => p['id'] as String).toSet());
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on NetworkException catch (e) {
@@ -195,6 +200,14 @@ class _PointsPageState extends State<PointsPage> {
                   ),
                 ),
               ),
+              if (!purchasesEnabled) ...[
+                header('포인트 받기'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Text('가입 축하 포인트, 매일 출석 체크, 친구 초대로 포인트를 받을 수 있어요.', style: t.textTheme.bodyMedium),
+                ),
+              ],
+              if (purchasesEnabled) ...[
               header('충전·VIP'),
               if (_storeChecked && !_storeAvailable)
                 Padding(
@@ -224,6 +237,7 @@ class _PointsPageState extends State<PointsPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Text('구독 해지와 환불은 스토어(Google Play·App Store)에서 진행합니다.', style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
               ),
+              ],
               header('포인트로 할 수 있는 것'),
               for (final f in prices)
                 ListTile(

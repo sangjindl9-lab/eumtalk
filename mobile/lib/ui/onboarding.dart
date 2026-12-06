@@ -291,6 +291,7 @@ class AnonymousStartPage extends StatefulWidget {
 class _AnonymousStartPageState extends State<AnonymousStartPage> {
   final _year = TextEditingController();
   bool _adult = false;
+  bool _terms = false;
   bool _busy = false;
 
   Future<void> _start() async {
@@ -336,11 +337,22 @@ class _AnonymousStartPageState extends State<AnonymousStartPage> {
           controlAffinity: ListTileControlAffinity.leading,
           title: const Text('만 19세 이상이며, 나이를 거짓으로 입력하면 이용이 정지될 수 있음에 동의합니다.'),
         ),
+        CheckboxListTile(
+          value: _terms,
+          onChanged: (v) => setState(() => _terms = v ?? false),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('이용약관에 동의합니다. 불쾌하거나 부적절한 콘텐츠와 이를 올리는 회원은 용납되지 않으며, 신고되면 삭제·이용 정지됩니다.'),
+          secondary: TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DocWebPage(title: '이용약관', path: '/terms'))),
+            child: const Text('보기'),
+          ),
+        ),
         const SizedBox(height: 4),
         Text('휴대폰 번호 없이 익명으로 가입합니다. 계정은 이 기기에만 저장되므로 로그아웃하거나 앱을 지우면 같은 계정으로 다시 들어올 수 없습니다.',
             style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 16),
-        FilledButton(onPressed: _busy || !_adult || _year.text.length != 4 ? null : _start, child: const Text('다음')),
+        FilledButton(onPressed: _busy || !_adult || !_terms || _year.text.length != 4 ? null : _start, child: const Text('다음')),
       ],
     );
   }
@@ -661,5 +673,36 @@ class _IdentityWebPageState extends State<IdentityWebPage> {
       appBar: AppBar(title: const Text('휴대폰 본인인증')),
       body: SafeArea(child: body),
     );
+  }
+}
+
+
+/// 서버의 약관·개인정보처리방침 페이지를 앱 안에서 보여준다.
+class DocWebPage extends StatefulWidget {
+  const DocWebPage({super.key, required this.title, required this.path});
+  final String title;
+  final String path;
+
+  @override
+  State<DocWebPage> createState() => _DocWebPageState();
+}
+
+class _DocWebPageState extends State<DocWebPage> {
+  WebViewController? _web;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_web != null) return;
+    var base = AppScope.read(context).api.baseUrl;
+    if (base.endsWith('/')) base = base.substring(0, base.length - 1);
+    _web = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.disabled)
+      ..loadRequest(Uri.parse('$base${widget.path}'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(appBar: AppBar(title: Text(widget.title)), body: WebViewWidget(controller: _web!));
   }
 }

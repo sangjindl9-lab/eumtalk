@@ -11,6 +11,7 @@
  4. brand/icon.png 로 런처 아이콘 교체 (Pillow 가 설치된 경우)
 """
 import json
+import os
 import plistlib
 import re
 import shutil
@@ -135,8 +136,10 @@ if plist_path.exists():
     plist["NSLocationWhenInUseUsageDescription"] = LOCATION_REASON
     plist["NSPhotoLibraryUsageDescription"] = "프로필·대화·게시글에 올릴 사진을 고를 때 사용합니다."
     plist["NSCameraUsageDescription"] = "프로필·대화·게시글에 올릴 사진을 찍을 때 사용합니다."
+    # 표준 HTTPS 외 자체 암호화를 쓰지 않으므로 App Store 수출 규정 질문을 건너뛴다.
+    plist["ITSAppUsesNonExemptEncryption"] = False
     modes = plist.get("UIBackgroundModes", [])
-    if "remote-notification" not in modes:
+    if os.environ.get("EUMTALK_IOS_PUSH", "on") != "off" and "remote-notification" not in modes:
         plist["UIBackgroundModes"] = modes + ["remote-notification"]
     with plist_path.open("wb") as f:
         plistlib.dump(plist, f)
@@ -145,7 +148,19 @@ if plist_path.exists():
 # 푸시 알림(APNs) 권한 파일과 iOS 최소 버전(Firebase iOS SDK 기준 15.0)
 ent = MOBILE / "ios/Runner/Runner.entitlements"
 pbx = MOBILE / "ios/Runner.xcodeproj/project.pbxproj"
-if pbx.exists():
+IOS_PUSH = os.environ.get("EUMTALK_IOS_PUSH", "on") != "off"
+if pbx.exists() and not IOS_PUSH:
+    # 푸시(Firebase iOS 앱)를 아직 연결하지 않은 배포: 푸시 권한 없이 서명한다.
+    text = pbx.read_text(encoding="utf-8")
+    text = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = 1[0-4]\.0;", "IPHONEOS_DEPLOYMENT_TARGET = 15.0;", text)
+    pbx.write_text(text, encoding="utf-8")
+    podfile = MOBILE / "ios/Podfile"
+    if podfile.exists():
+        pf = podfile.read_text(encoding="utf-8")
+        pf = re.sub(r"^#?\s*platform :ios, '[0-9.]+'", "platform :ios, '15.0'", pf, count=1, flags=re.M)
+        podfile.write_text(pf, encoding="utf-8")
+    step("iOS: 푸시 없이 배포(EUMTALK_IOS_PUSH=off) — 최소 버전 15.0")
+elif pbx.exists():
     if not ent.exists():
         with ent.open("wb") as f:
             plistlib.dump({"aps-environment": "development"}, f)

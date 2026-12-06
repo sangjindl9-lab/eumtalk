@@ -670,7 +670,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
                               Navigator.of(sheet).pop(false);
                               Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PointsPage()));
                             },
-                            child: const Text('포인트가 부족해요 · 충전하러 가기'),
+                            child: Text(purchasesEnabled ? '포인트가 부족해요 · 충전하러 가기' : '포인트가 부족해요 · 포인트 받는 방법'),
                           ),
                   ),
                 ],

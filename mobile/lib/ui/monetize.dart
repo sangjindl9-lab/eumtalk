@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
-import 'points.dart' show PointsPage;
+import 'points.dart' show PointsPage, purchasesEnabled;
 import 'profile_page.dart';
 import 'widgets.dart';
 
@@ -123,7 +123,7 @@ Future<bool> showBoostSheet(BuildContext context) async {
                           Navigator.of(ctx).pop(false);
                           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PointsPage()));
                         },
-                  child: Text(enough ? '${s['unitPrice']}P로 ${s['minutes']}분 띄우기${discount > 0 ? ' (VIP $discount% 할인)' : ''}' : '포인트 충전하기 (보유 ${s['balance']}P)'),
+                  child: Text(enough ? '${s['unitPrice']}P로 ${s['minutes']}분 띄우기${discount > 0 ? ' (VIP $discount% 할인)' : ''}' : purchasesEnabled ? '포인트 충전하기 (보유 ${s['balance']}P)' : '포인트가 부족해요 (보유 ${s['balance']}P)'),
                 ),
               ],
             ),
