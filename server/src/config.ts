@@ -43,7 +43,8 @@ export interface AppConfig {
     appleIssuerId: string | null;
     appleKeyId: string | null;
     applePrivateKey: string | null;
-    appleBundleId: string | null;
+    appleBundleId: string;
+    iosPurchases: boolean;
     appleSandbox: boolean;
   };
   portone: { storeId: string; channelKey: string; apiSecret: string; apiBase: string };
@@ -160,7 +161,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       blocking: false,
     });
   }
-  const pushProvider = env.PUSH_PROVIDER === 'fcm' && env.FCM_SERVICE_ACCOUNT ? 'fcm' : 'log';
+  // FCM 서비스 계정을 따로 주지 않으면 Play 결제 확인용 서비스 계정(같은 Google Cloud 프로젝트)을 쓴다.
+  const fcmAccount = env.FCM_SERVICE_ACCOUNT || env.GOOGLE_SERVICE_ACCOUNT || '';
+  const pushProvider = env.PUSH_PROVIDER === 'fcm' && fcmAccount ? 'fcm' : 'log';
   if (pushProvider === 'log') {
     problems.push({ key: 'PUSH_PROVIDER', message: '푸시 발송기가 설정되지 않아 발송 기록만 남깁니다(FCM 서비스 계정 필요).', blocking: false });
   }
@@ -190,7 +193,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         secretKey: env.S3_SECRET_KEY || '',
       },
     },
-    push: { provider: pushProvider, fcmServiceAccount: env.FCM_SERVICE_ACCOUNT || null },
+    push: { provider: pushProvider, fcmServiceAccount: fcmAccount || null },
     signupGrantPoints: Math.max(0, Math.min(10_000, env.SIGNUP_GRANT_POINTS === undefined || env.SIGNUP_GRANT_POINTS === '' ? 100 : Number(env.SIGNUP_GRANT_POINTS) || 0)),
     iap: {
       mode: iapMode,
@@ -199,7 +202,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       appleIssuerId: env.APPLE_ISSUER_ID || null,
       appleKeyId: env.APPLE_KEY_ID || null,
       applePrivateKey: env.APPLE_PRIVATE_KEY || null,
-      appleBundleId: env.APPLE_BUNDLE_ID || null,
+      appleBundleId: env.APPLE_BUNDLE_ID || env.GOOGLE_PLAY_PACKAGE || 'kr.eumsoft.eumtalk',
+      iosPurchases: env.IOS_PURCHASES === 'on',
       appleSandbox: env.APPLE_SANDBOX !== 'false',
     },
     portone: {

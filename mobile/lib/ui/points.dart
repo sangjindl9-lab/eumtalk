@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import 'rooms.dart' show Json;
+import 'onboarding.dart' show DocWebPage;
 import 'widgets.dart';
 
 /// 포인트·프리미엄: 잔액, 충전(스토어 결제), 구독, 사용 내역
@@ -16,10 +17,10 @@ class PointsPage extends StatefulWidget {
   State<PointsPage> createState() => _PointsPageState();
 }
 
-/// iOS 첫 출시판은 앱 내 결제 없이 출시한다(포인트는 가입·출석·초대로 받는다).
-/// App Store 앱 내 구입 상품을 등록하면 true 로 바꾼다.
-const bool kIosPurchasesEnabled = false;
-bool get purchasesEnabled => !Platform.isIOS || kIosPurchasesEnabled;
+/// iOS 앱 내 구입은 서버(/v1/app-config 의 iosPurchases)가 켜 줄 때만 보인다.
+/// App Store 유료 앱 계약·상품 승인 전에는 꺼 둔다(포인트는 가입·출석·초대로 받는다).
+bool iosPurchasesFromServer = false;
+bool get purchasesEnabled => !Platform.isIOS || iosPurchasesFromServer;
 
 class _PointsPageState extends State<PointsPage> {
   Json? _overview;
@@ -47,6 +48,14 @@ class _PointsPageState extends State<PointsPage> {
 
   Future<void> _load() async {
     final api = AppScope.read(context).api;
+    if (Platform.isIOS) {
+      try {
+        final cfg = await api.get('/v1/app-config');
+        final on = cfg['iosPurchases'] == true;
+        if (on != iosPurchasesFromServer && mounted) setState(() => iosPurchasesFromServer = on);
+        if (on && _sub == null) _sub = InAppPurchase.instance.purchaseStream.listen(_onPurchases, onError: (Object _) {});
+      } catch (_) {}
+    }
     try {
       final o = await api.get('/v1/points');
       final l = await api.get('/v1/points/ledger');
@@ -99,7 +108,9 @@ class _PointsPageState extends State<PointsPage> {
       }
       // purchased / restored: 서버가 스토어에 확인한 뒤에만 지급한다. 같은 영수증은 서버에서 한 번만 처리된다.
       try {
-        final token = Platform.isIOS ? (p.purchaseID ?? '') : p.verificationData.serverVerificationData;
+        // iOS(StoreKit 2): Apple 이 서명한 거래(JWS)를 보내면 서버가 키 없이 확인한다.
+        final sv = p.verificationData.serverVerificationData;
+        final token = Platform.isIOS ? (sv.split('.').length == 3 ? sv : (p.purchaseID ?? '')) : sv;
         final res = await app.api.post('/v1/purchases/verify', {'store': Platform.isIOS ? 'apple' : 'google', 'productId': p.productID, 'token': token});
         if (p.pendingCompletePurchase) await InAppPurchase.instance.completePurchase(p);
         if (mounted) {
@@ -236,6 +247,19 @@ class _PointsPageState extends State<PointsPage> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Text('구독 해지와 환불은 스토어(Google Play·App Store)에서 진행합니다.', style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Wrap(children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DocWebPage(title: '이용약관', path: '/terms'))),
+                    child: const Text('이용약관(EULA)'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DocWebPage(title: '개인정보처리방침', path: '/privacy'))),
+                    child: const Text('개인정보처리방침'),
+                  ),
+                ]),
               ),
               ],
               header('포인트로 할 수 있는 것'),

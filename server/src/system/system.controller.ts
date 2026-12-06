@@ -37,6 +37,7 @@ export class SystemController {
       identityMode: this.cfg.identityMode,
       identityFlow: this.cfg.identityMode === 'anonymous' ? 'anonymous' : this.cfg.identityMode === 'dev' ? 'code' : this.cfg.identityMode === 'live' ? 'web' : 'none',
       pushEnabled: this.cfg.push.provider === 'fcm',
+      iosPurchases: this.cfg.iap.iosPurchases && this.cfg.iap.mode === 'live',
       adultOnly: true,
     };
   }

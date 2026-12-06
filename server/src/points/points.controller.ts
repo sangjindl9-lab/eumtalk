@@ -6,7 +6,7 @@ import { intIn } from '../common/validate';
 import { Db } from '../db/db';
 import { PointsService } from './points.service';
 import { PurchasesService } from './purchases.service';
-import { resolveVerifier } from './store';
+import { appleTransactionFromPayload, resolveVerifier, verifyAppleJws } from './store';
 
 @Controller('v1')
 export class PointsController {
@@ -91,10 +91,16 @@ export class PointsController {
   @Post('store/apple/notifications')
   @HttpCode(200)
   async apple(@Body() body: any) {
-    const payload = JSON.parse(Buffer.from(String(body?.signedPayload || '').split('.')[1] || '', 'base64url').toString() || '{}');
-    const info = payload?.data?.signedTransactionInfo ? JSON.parse(Buffer.from(String(payload.data.signedTransactionInfo).split('.')[1], 'base64url').toString()) : null;
-    if (!info?.transactionId) return { ok: true };
-    const tx = await resolveVerifier(this.cfg, 'apple').verify({ productId: info.productId, token: String(info.transactionId), subscription: !!info.expiresDate });
+    // App Store 서버 알림 V2: 알림·거래 모두 Apple 서명(JWS)을 확인한 뒤에만 반영한다.
+    let tx;
+    try {
+      const payload = verifyAppleJws(String(body?.signedPayload || ''));
+      const signed = payload?.data?.signedTransactionInfo;
+      if (!signed) return { ok: true };
+      tx = appleTransactionFromPayload(this.cfg, verifyAppleJws(String(signed)));
+    } catch {
+      return { ok: true };
+    }
     await this.purchases.record(null, tx).catch(() => undefined);
     if (tx.expiresAt && tx.expiresAt <= new Date()) await this.purchases.expire('apple', tx.originalTransactionId);
     return { ok: true };

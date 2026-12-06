@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/points.dart' show iosPurchasesFromServer;
 import 'api.dart';
 
 /// 앱 버전 확인·업데이트 안내. 서버(/v1/app-config)의 최신·필수 버전과 내 버전 번호를 비교한다.
@@ -52,6 +53,7 @@ class AppUpdate {
     try {
       final cfg = await api.get('/v1/app-config');
       info = ((cfg['update'] as Map?)?[Platform.isIOS ? 'ios' : 'android'] as Map?)?.cast<String, dynamic>() ?? const {};
+      iosPurchasesFromServer = cfg['iosPurchases'] == true;
     } catch (_) {}
     final serverLatest = (info['latestBuild'] as num?)?.toInt() ?? 0;
     final minBuild = (info['minBuild'] as num?)?.toInt() ?? 0;

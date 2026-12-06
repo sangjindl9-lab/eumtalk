@@ -22,7 +22,7 @@ export class PurchasesService {
     if (!['google', 'apple', 'dev'].includes(store) || !productId || !token) throw bad('INVALID_INPUT', '구매 정보가 올바르지 않습니다.');
     const product = await this.db.one<any>('SELECT * FROM products WHERE id = $1 AND active', [productId]);
     if (!product) throw bad('INVALID_PRODUCT', '판매 중인 상품이 아닙니다.');
-    const tx = await resolveVerifier(this.cfg, store).verify({ productId, token, subscription: product.kind === 'subscription' });
+    const tx = await resolveVerifier(this.cfg, store, token).verify({ productId, token, subscription: product.kind === 'subscription' });
     return this.record(userId, tx);
   }
 

@@ -6,19 +6,21 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 
 import 'api.dart';
 
-/// 푸시 알림(FCM). Firebase 설정값은 빌드할 때 --dart-define 으로 넣는다(google-services.json 불필요).
-///   FIREBASE_PROJECT_ID, FIREBASE_SENDER_ID, FIREBASE_API_KEY, FIREBASE_ANDROID_APP_ID, FIREBASE_IOS_APP_ID
-/// 값이 없으면 푸시 없이 동작한다(앱이 켜져 있을 때는 실시간 연결로 받는다).
+/// 푸시 알림(FCM). Firebase 프로젝트 eumtalk-515206 의 설정값이 기본으로 들어 있다(google-services.json 불필요).
+/// 서버에 FCM 발송이 꺼져 있으면 토큰만 등록되고, 앱이 켜져 있을 때는 실시간 연결로 받는다.
 ///
 /// 서버는 FCM HTTP v1 의 기기 토큰(token)으로 보내므로 토큰 API를 쓴다.
 /// (firebase_messaging 17 에서 FID 방식 API가 새로 생기며 토큰 API가 사용 중단 예정으로 표시되었다.)
 // ignore_for_file: deprecated_member_use
 class PushService {
-  static const _projectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
-  static const _senderId = String.fromEnvironment('FIREBASE_SENDER_ID');
-  static const _apiKey = String.fromEnvironment('FIREBASE_API_KEY');
-  static const _androidAppId = String.fromEnvironment('FIREBASE_ANDROID_APP_ID');
-  static const _iosAppId = String.fromEnvironment('FIREBASE_IOS_APP_ID');
+  // Firebase 클라이언트 설정값(앱에 들어가는 공개 식별자, 비밀 아님). --dart-define 으로 바꿀 수 있다.
+  static const _projectId = String.fromEnvironment('FIREBASE_PROJECT_ID', defaultValue: 'eumtalk-515206');
+  static const _senderId = String.fromEnvironment('FIREBASE_SENDER_ID', defaultValue: '537547341376');
+  static const _androidApiKey = String.fromEnvironment('FIREBASE_API_KEY', defaultValue: 'AIzaSyCdzxDtcoXAt9WPzACxHPXG2cjuF63Jsg4');
+  static const _iosApiKey = String.fromEnvironment('FIREBASE_IOS_API_KEY', defaultValue: 'AIzaSyADmFXxRnPwqemoVnFXSm-YiwNktt6KsJ8');
+  static const _androidAppId = String.fromEnvironment('FIREBASE_ANDROID_APP_ID', defaultValue: '1:537547341376:android:24368050afc591409769a5');
+  static const _iosAppId = String.fromEnvironment('FIREBASE_IOS_APP_ID', defaultValue: '1:537547341376:ios:e86ff69abf0711039769a5');
+  static String get _apiKey => Platform.isIOS ? _iosApiKey : _androidApiKey;
   static const _iosBundleId = String.fromEnvironment('IOS_BUNDLE_ID', defaultValue: 'kr.eumsoft.eumtalk');
 
   static bool get configured =>
