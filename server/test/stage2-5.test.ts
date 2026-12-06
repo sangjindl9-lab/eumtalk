@@ -360,10 +360,24 @@ test('다중 인사·다른 지역 둘러보기: 실제 발송분만 차감, 방
   const sent = await api('POST', '/v1/greetings/multi', sender.token, { text: '서귀포 러닝 같이 하실 분', filter: { scope: 'near' } });
   assert.equal(sent.body.sentCount, 2);
   assert.equal(sent.body.balance, 80);
-  assert.equal((await api('GET', '/v1/greetings', t1.token)).body.items.length, 1);
-  assert.equal((await api('GET', '/v1/greetings', t2.token)).body.items.length, 1);
+  // 전체 쪽지는 수락을 기다리지 않고 바로 1대1 대화방이 생긴다(인사함에는 대기 건이 없다).
+  assert.equal((await api('GET', '/v1/greetings', t1.token)).body.items.length, 0);
+  assert.equal((await api('GET', '/v1/greetings', t2.token)).body.items.length, 0);
   assert.equal((await api('GET', '/v1/greetings', off.token)).body.items.length, 0);
   assert.equal((await api('GET', '/v1/greetings', blocker.token)).body.items.length, 0);
+  for (const t of [t1, t2]) {
+    const rooms = (await api('GET', '/v1/conversations', t.token)).body.items;
+    assert.equal(rooms.length, 1, '받은 쪽지가 바로 대화 목록에 있다');
+    assert.equal(rooms[0].peer.userId, sender.userId);
+    assert.equal(rooms[0].lastMessage.body, '서귀포 러닝 같이 하실 분');
+    assert.equal(rooms[0].unreadCount, 1);
+  }
+  const accepted = await sql<any>(
+    `SELECT receiver_id, status, conversation_id FROM greeting_requests WHERE sender_id = $1 AND status = 'accepted'`,
+    [sender.userId],
+  );
+  assert.equal(accepted.length, 2);
+  assert.ok(accepted.every((g: any) => g.conversation_id));
   // 바로 다시 보내면 대상이 없으므로 차감도 없다.
   const again = await api('POST', '/v1/greetings/multi', sender.token, { text: '한 번 더', filter: { scope: 'near' } });
   assert.equal(again.body.sentCount, 0);

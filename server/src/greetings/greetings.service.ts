@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { bad, conflict, forbidden, notFound, tooMany } from '../common/errors';
 import { containsLink } from '../common/validate';
-import { appendMessage, ChatService, ensureDirectConversation } from '../chat/chat.service';
+import { appendMessage, ChatService, ensureDirectConversation, MessageDto } from '../chat/chat.service';
 import { Db, lockPair, Q } from '../db/db';
 import { PointsService } from '../points/points.service';
 import { ListFilter, selectPublicProfiles } from '../profile/public-profile';
@@ -189,27 +189,65 @@ export class GreetingsService {
     return { targetCount: targets.length, ...quote };
   }
 
-  /** 발송과 차감을 한 트랜잭션으로 처리한다. 실제로 만들어진 인사 수만큼만 차감한다. */
+  /**
+   * 전체 쪽지 한 건을 상대와의 1대1 대화방으로 바로 연다. 잠금은 호출한 쪽이 잡고 있다.
+   * 쪽지를 보내는 즉시 대화방이 생기므로, 상대의 수락을 기다리던 대기 인사는 만들지 않고
+   * greeting_requests 에도 수락된 것으로 남겨 '보낸 인사' 목록과 중복 방지가 같게 동작하게 한다.
+   */
+  private async multiSendLocked(q: Q, userId: string, to: string, text: string, batchId: string, low: string, high: string) {
+    const conv = await ensureDirectConversation(q, low, high);
+    const pendings = await q.query<{ id: string; sender_id: string; receiver_id: string; body: string; context: any }>(
+      `SELECT id, sender_id, receiver_id, body, context FROM greeting_requests
+        WHERE status = 'pending' AND ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))
+        FOR UPDATE`,
+      [userId, to],
+    );
+    const mine = pendings.find((g) => g.sender_id === userId);
+    const reverse = pendings.find((g) => g.sender_id === to);
+    let greetingId: string;
+    if (mine) {
+      // 동시에 보낸 1:1 인사가 답을 기다리고 있으면 새 요청을 만들지 않고 그 인사로 방을 연다.
+      await q.query(
+        `UPDATE greeting_requests SET body = $2, status = 'accepted', conversation_id = $3, responded_at = now(), batch_id = $4 WHERE id = $1`,
+        [mine.id, text, conv.id, batchId],
+      );
+      greetingId = mine.id;
+    } else {
+      const row = await q.one<{ id: string }>(
+        `INSERT INTO greeting_requests (sender_id, receiver_id, body, status, conversation_id, responded_at, batch_id)
+         VALUES ($1, $2, $3, 'accepted', $4, now(), $5) RETURNING id`,
+        [userId, to, text, conv.id, batchId],
+      );
+      greetingId = row!.id;
+    }
+    // 상대가 먼저 보내 둔 인사가 있으면 함께 수락해 같은 방에서 이어지게 한다.
+    if (reverse) await this.acceptLocked(q, reverse, low, high);
+    const { message } = await appendMessage(q, conv.id, userId, `greeting-${greetingId}`, { kind: 'greeting', body: text, meta: null });
+    return { greetingId, conversationId: conv.id, message };
+  }
+
+  /** 발송과 차감을 한 트랜잭션으로 처리한다. 실제로 대화방이 열린 인사 수만큼만 차감한다. */
   async multiSend(userId: string, body: any) {
     const text = this.validateText(body?.text);
     const max = Math.min(MULTI_MAX, Math.max(1, Math.trunc(Number(body?.max) || MULTI_MAX)));
     const batchId = randomUUID();
     const out = await this.db.tx(async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`multi:${userId}`]);
-      const targets = await this.multiTargets(q, userId, body?.filter, max);
-      const sent: { id: string; to: string }[] = [];
+      // 쌍 잠금(lockPair) 순서가 엇갈리지 않도록 대상 순서를 고정한다.
+      const targets = (await this.multiTargets(q, userId, body?.filter, max)).sort();
+      const sent: { greetingId: string; to: string; conversationId: string; message: MessageDto }[] = [];
       for (const to of targets) {
-        const row = await q.one<{ id: string }>(
-          `INSERT INTO greeting_requests (sender_id, receiver_id, body, batch_id) VALUES ($1, $2, $3, $4)
-           ON CONFLICT (sender_id, receiver_id) WHERE status = 'pending' DO NOTHING RETURNING id`,
-          [userId, to, text, batchId],
-        );
-        if (row) sent.push({ id: row.id, to });
+        const { low, high } = await lockPair(q, userId, to);
+        sent.push({ ...(await this.multiSendLocked(q, userId, to, text, batchId, low, high)), to });
       }
       const charged = await this.points.charge(q, userId, 'multi_greeting', sent.length, { type: 'multi_greeting', id: batchId });
       return { sent, charged };
     });
-    for (const s of out.sent) await this.notifyReceived(s.to, s.id);
+    for (const s of out.sent) {
+      // 보낸 사람과 받는 사람 모두의 대화 목록에 방이 바로 보이게 하고, 새 메시지·푸시도 한 번에 알린다.
+      await this.notifyConversation(s.conversationId, [userId, s.to]);
+      await this.chat.fanOut(s.conversationId, s.message);
+    }
     return { sentCount: out.sent.length, cost: out.charged.cost, balance: out.charged.balance };
   }
 
