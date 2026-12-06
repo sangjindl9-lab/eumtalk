@@ -57,4 +57,26 @@ export class RateLimiter {
     cur.n += 1;
     return cur.n <= limit;
   }
+
+  /** 지금까지 쌓인 횟수. 차단 여부를 판단할 때 읽기만 한다. */
+  async peek(key: string): Promise<number> {
+    const c = this.redis.client;
+    if (c) {
+      try {
+        const v = await c.get(`rl:${key}`);
+        return v ? Number(v) : 0;
+      } catch {
+        /* Redis 장애 시 메모리 방식으로 계속 */
+      }
+    }
+    const cur = this.mem.get(key);
+    return cur && cur.until >= Date.now() ? cur.n : 0;
+  }
+
+  /** 횟수를 지운다(로그인 성공 시 실패 기록 정리 등). */
+  async reset(key: string): Promise<void> {
+    const c = this.redis.client;
+    if (c) await c.del(`rl:${key}`).catch(() => undefined);
+    this.mem.delete(key);
+  }
 }

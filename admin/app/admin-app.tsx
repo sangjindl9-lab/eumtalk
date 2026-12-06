@@ -1147,6 +1147,8 @@ function Inquiries({ call }: { call: Call }) {
 function Admins({ call }: { call: Call }) {
   const { data, error, reload } = useLoad(() => call('GET', '/admins'), []);
   const act = useAction(reload);
+  const [pwDone, setPwDone] = useState(false);
+  const pw = useAction(() => undefined);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -1156,8 +1158,28 @@ function Admins({ call }: { call: Call }) {
       form.reset();
     });
   };
+  const changePassword = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    pw.run(async () => {
+      await call('PUT', '/me/password', { currentPassword: f.get('currentPassword'), newPassword: f.get('newPassword') });
+      form.reset();
+      setPwDone(true);
+    });
+  };
   return (
-    <Page title="관리자 계정" sub="신고 처리 담당만 신고 증거를 볼 수 있고, 정산 담당만 포인트·결제를 다룹니다" error={error || act.error}>
+    <Page title="관리자 계정" sub="신고 처리 담당만 신고 증거를 볼 수 있고, 정산 담당만 포인트·결제를 다룹니다" error={error || act.error || pw.error}>
+      <form className="panel inlineform" onSubmit={changePassword}>
+        <h2>내 비밀번호 변경</h2>
+        <input name="currentPassword" type="password" placeholder="지금 비밀번호" autoComplete="current-password" required />
+        <input name="newPassword" type="password" placeholder="새 비밀번호 (10자 이상)" autoComplete="new-password" minLength={10} required />
+        <button className="primary" type="submit">
+          비밀번호 변경
+        </button>
+        <span className="secondary">바꾸면 다른 기기의 관리자 로그인은 모두 끊깁니다.</span>
+        {pwDone && <span className="ok">변경되었습니다</span>}
+      </form>
       <form className="panel inlineform" onSubmit={submit}>
         <h2>관리자 추가</h2>
         <input name="email" type="email" placeholder="이메일" required />

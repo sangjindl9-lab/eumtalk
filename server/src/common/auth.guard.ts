@@ -4,6 +4,7 @@ import { AppError } from './errors';
 import { Db } from '../db/db';
 
 const lastTouch = new Map<string, number>();
+const lastSessionTouch = new Map<string, number>();
 const lastAccess = new Map<string, number>();
 
 // 방문자 카운터(eum-visitors)에 '오늘 접속한 회원'을 알린다. 회원 ID 는 해시로만 보내고, 실패해도 무시한다.
@@ -30,7 +31,7 @@ export class AuthGuard implements CanActivate {
     if (!token) throw new AppError(401, 'UNAUTHORIZED', '로그인이 필요합니다.');
     const row = await this.db.one<{ id: string; user_id: string; status: string; suspended_until: Date | null }>(
       `SELECT s.id, s.user_id, u.status, u.suspended_until FROM sessions s JOIN users u ON u.id = s.user_id
-        WHERE s.token_hash = $1 AND s.revoked_at IS NULL`,
+        WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()`,
       [sha256(token)],
     );
     if (!row || row.status === 'deleted') throw new AppError(401, 'UNAUTHORIZED', '로그인이 필요합니다.');
@@ -72,7 +73,7 @@ export class AuthGuard implements CanActivate {
       reportVisit(row.user_id, platform);
     }
 
-    // 최근 활동 시각은 1분에 한 번만 갱신한다.
+    // 최근 활동 시각(프로필·세션)은 1분에 한 번만 갱신한다.
     const now = Date.now();
     if ((lastTouch.get(row.user_id) || 0) < now - 60_000) {
       lastTouch.set(row.user_id, now);
@@ -80,6 +81,11 @@ export class AuthGuard implements CanActivate {
       this.db
         .query('UPDATE profiles SET last_active_at = now() WHERE user_id = $1', [row.user_id])
         .catch(() => undefined);
+    }
+    if ((lastSessionTouch.get(row.id) || 0) < now - 60_000) {
+      lastSessionTouch.set(row.id, now);
+      if (lastSessionTouch.size > 100000) lastSessionTouch.clear();
+      this.db.query('UPDATE sessions SET last_used_at = now() WHERE id = $1', [row.id]).catch(() => undefined);
     }
     return true;
   }

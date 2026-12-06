@@ -1,15 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 import { AccountService } from '../account/account.service';
 import { AppConfig, CONFIG } from '../config';
 import { randomToken, sha256 } from '../common/crypto';
-import { AppError, bad, conflict, forbidden, notFound } from '../common/errors';
+import { AppError, bad, conflict, forbidden, notFound, tooMany } from '../common/errors';
 import { str } from '../common/validate';
 import { Db, Q } from '../db/db';
 import { MediaService } from '../media/media.service';
 import { PointsService } from '../points/points.service';
+import { RateLimiter, RedisConn } from '../realtime/redis';
 import { Realtime } from '../realtime/realtime';
-import { RedisConn } from '../realtime/redis';
 import { RoomsService } from '../rooms/rooms.service';
 import { REPORT_REASONS } from '../safety/safety.service';
 
@@ -48,24 +48,47 @@ const checkPassword = (pw: string, stored: string) => {
 const reasonLabel = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
 const iso = (d: any) => (d ? new Date(d).toISOString() : null);
 
+/** 기본 비밀번호를 두지 않기 위한 임의 비밀번호(24자). 부팅 로그에 한 번만 남는다. */
+const generatePassword = () => randomBytes(18).toString('base64url');
+
+/** 관리자 로그인 방어: 같은 계정 5회, 같은 IP 10회 실패하면 15분 동안 잠근다. */
+const LOGIN_WINDOW_SEC = 900;
+const LOGIN_FAIL_PER_ACCOUNT = 5;
+const LOGIN_FAIL_PER_IP = 10;
+
 @Injectable()
 export class AdminService {
+  private readonly log = new Logger('Admin');
+
   constructor(
     @Inject(CONFIG) private readonly cfg: AppConfig,
     @Inject(Db) private readonly db: Db,
     @Inject(Realtime) private readonly rt: Realtime,
     @Inject(RedisConn) private readonly redis: RedisConn,
+    @Inject(RateLimiter) private readonly rl: RateLimiter,
     @Inject(AccountService) private readonly account: AccountService,
     @Inject(MediaService) private readonly media: MediaService,
     @Inject(PointsService) private readonly points: PointsService,
     @Inject(RoomsService) private readonly rooms: RoomsService,
   ) {}
 
-  /** 관리자가 한 명도 없으면 최초 소유자 계정을 만든다(기본 아이디 admin, ADMIN_EMAIL·ADMIN_PASSWORD로 바꿀 수 있음). */
+  /**
+   * 관리자가 한 명도 없으면 최초 소유자 계정을 만든다.
+   * 기본 비밀번호는 두지 않는다. ADMIN_PASSWORD 가 없으면 임의 비밀번호를 만들어 부팅 로그에 한 번만 남긴다.
+   */
   async ensureOwner() {
+    if (await this.db.one('SELECT 1 FROM admins LIMIT 1')) return;
     const email = this.cfg.adminEmail || 'admin';
-    const password = this.cfg.adminPassword || 'ddr3rdmix6014!';
-    if (!(await this.db.one('SELECT 1 FROM admins LIMIT 1'))) await this.createAdmin(this.db, email, password, 'owner', '소유자');
+    let password = this.cfg.adminPassword;
+    const generated = !password;
+    if (!password) password = generatePassword();
+    await this.createAdmin(this.db, email, password, 'owner', '소유자');
+    if (generated) {
+      this.log.warn(
+        `ADMIN_PASSWORD 가 설정되지 않아 최초 소유자 계정을 임의 비밀번호로 만들었습니다. ` +
+          `아이디: ${String(email).toLowerCase()} / 비밀번호: ${password} — 이 값은 다시 표시되지 않으니 지금 기록하고, 로그인 후 관리자 계정 화면에서 변경해 주세요.`,
+      );
+    }
   }
 
   private async createAdmin(q: Q, emailRaw: string, password: string, role: AdminRole, name: string) {
@@ -88,9 +111,20 @@ export class AdminService {
     return { needsSetup: !(await this.db.one('SELECT 1 FROM admins LIMIT 1')) };
   }
 
-  async login(body: any) {
-    const a = await this.db.one<any>('SELECT * FROM admins WHERE email = $1 AND active', [String(body?.email || '').trim().toLowerCase()]);
-    if (!a || !checkPassword(String(body?.password || ''), a.password_hash)) throw new AppError(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않습니다.');
+  async login(body: any, ip = 'unknown') {
+    const email = String(body?.email || '').trim().toLowerCase();
+    const acctKey = `admin:login:acct:${email || '-'}`;
+    const ipKey = `admin:login:ip:${ip || 'unknown'}`;
+    if ((await this.rl.peek(acctKey)) >= LOGIN_FAIL_PER_ACCOUNT || (await this.rl.peek(ipKey)) >= LOGIN_FAIL_PER_IP) {
+      throw tooMany('로그인 실패가 너무 많습니다. 15분 뒤에 다시 시도해 주세요.');
+    }
+    const a = await this.db.one<any>('SELECT * FROM admins WHERE email = $1 AND active', [email]);
+    if (!a || !checkPassword(String(body?.password || ''), a.password_hash)) {
+      await this.rl.hit(acctKey, LOGIN_FAIL_PER_ACCOUNT, LOGIN_WINDOW_SEC);
+      await this.rl.hit(ipKey, LOGIN_FAIL_PER_IP, LOGIN_WINDOW_SEC);
+      throw new AppError(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않습니다.');
+    }
+    await this.rl.reset(acctKey);
     const token = randomToken();
     await this.db.query(`INSERT INTO admin_sessions (token_hash, admin_id, expires_at) VALUES ($1, $2, now() + interval '12 hours')`, [sha256(token), a.id]);
     await this.audit(this.db, a.id, 'admin.login', 'admin', a.id);
@@ -111,6 +145,24 @@ export class AdminService {
 
   async logout(header: string | undefined) {
     await this.db.query('DELETE FROM admin_sessions WHERE token_hash = $1', [sha256((header || '').replace(/^Bearer\s+/i, ''))]);
+    return { ok: true };
+  }
+
+  /** 내 비밀번호 변경. 현재 비밀번호를 확인하고, 지금 쓰는 세션만 남기고 다른 관리자 세션은 끊는다. */
+  async changePassword(admin: Admin, header: string | undefined, body: any) {
+    const current = String(body?.currentPassword ?? body?.current ?? '');
+    const next = String(body?.newPassword ?? body?.password ?? '');
+    if (next.length < 10) throw bad('INVALID_INPUT', '새 비밀번호는 10자 이상으로 정해 주세요.');
+    if (next.length > 200) throw bad('INVALID_INPUT', '새 비밀번호는 200자 이내로 정해 주세요.');
+    const a = await this.db.one<any>('SELECT * FROM admins WHERE id = $1', [admin.id]);
+    if (!a || !checkPassword(current, a.password_hash)) throw new AppError(401, 'LOGIN_FAILED', '현재 비밀번호가 맞지 않습니다.');
+    if (checkPassword(next, a.password_hash)) throw bad('INVALID_INPUT', '지금 쓰는 비밀번호와 다른 비밀번호를 정해 주세요.');
+    const token = (header || '').replace(/^Bearer\s+/i, '');
+    await this.db.tx(async (q) => {
+      await q.query('UPDATE admins SET password_hash = $2 WHERE id = $1', [admin.id, hashPassword(next)]);
+      await q.query('DELETE FROM admin_sessions WHERE admin_id = $1 AND token_hash <> $2', [admin.id, sha256(token)]);
+      await this.audit(q, admin.id, 'admin.password.change', 'admin', admin.id);
+    });
     return { ok: true };
   }
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Ip, Param, Post, Put, Query } from '@nestjs/common';
 import { isUuid, uuid } from '../common/validate';
 import { AdminService } from './admin.service';
 
@@ -21,8 +21,13 @@ export class AdminController {
   }
   @Post('login')
   @HttpCode(200)
-  login(@Body() body: any) {
-    return this.admin.login(body);
+  login(@Body() body: any, @Ip() ip: string) {
+    return this.admin.login(body, String(ip || 'unknown').replace(/^::ffff:/, ''));
+  }
+  @Put('me/password')
+  @HttpCode(200)
+  async changePassword(@Headers('authorization') auth: string, @Body() body: any) {
+    return this.admin.changePassword(await this.admin.authenticate(auth), auth, body);
   }
   @Post('logout')
   @HttpCode(200)
