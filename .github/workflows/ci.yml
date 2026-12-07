@@ -94,6 +94,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: eumtalk-test-apk
+          retention-days: 3
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
       # Play 제출용 AAB: 저장소 Secrets 에 업로드 키(ANDROID_KEYSTORE_BASE64 등)가 있으면 그 키로 서명한다.
       # 없으면 서명 경로 점검용 임시 키로 서명한다(이 AAB는 Play에 올릴 수 없다).
@@ -123,6 +124,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.AAB_NAME }}
+          retention-days: 3
           path: mobile/build/app/outputs/bundle/release/app-release.aab
       # main 빌드는 저장소 릴리스(비공개)에도 올린다. 업로드 키 서명은 릴리스 담당자가 받아서 한다.
       - name: 저장소 릴리스에 빌드 올리기
