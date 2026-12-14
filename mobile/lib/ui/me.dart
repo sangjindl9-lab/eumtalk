@@ -462,6 +462,7 @@ class InfoPage extends StatelessWidget {
           ('상호', '${op['company'] ?? ''}'),
           ('대표자', '${op['representative'] ?? ''}'),
           ('사업자등록번호', '${op['businessNumber'] ?? ''}'),
+          ('통신판매업신고', '${op['mailOrderNumber'] ?? ''}'),
           ('주소', '${op['address'] ?? ''}'),
           ('이메일', '${op['email'] ?? ''}'),
           ('전화', '${op['phone'] ?? ''}'),
