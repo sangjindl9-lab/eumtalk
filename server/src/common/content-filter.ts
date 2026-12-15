@@ -1,11 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AppConfig, CONFIG } from '../config';
 import { bad } from './errors';
+import { scoreImage, verdictFromScores } from './local-image-model';
 
 /**
  * 공개 글·프로필에 게시 전 적용하는 텍스트 필터.
  * 성매매·조건만남 유도, 불법 거래, 연락처 노출을 막는다. 금칙어는 BLOCKED_WORDS 환경변수로 추가한다.
- * 공개 사진(프로필·게시글·방 대표 이미지)은 Google Cloud Vision SafeSearch로 게시 전에 판별한다(checkImage).
+ * 공개 사진(프로필·게시글·방 대표 이미지)은 게시 전에 판별한다(checkImage):
+ *   Google Cloud Vision 키가 있으면 SafeSearch, 없으면 서버 내장 모델(NSFWJS).
  */
 const BASE_WORDS = ['조건만남', '조건 만남', '성매매', '원나잇', '오피', '출장안마', '출장 마사지', '대포통장', '불법촬영', '몰카 판매', '마약', '필로폰', '토토사이트', '성인방', '애인대행'];
 const PHONE = /01[016789][\s.-]?\d{3,4}[\s.-]?\d{4}/;
@@ -43,7 +45,19 @@ export class ContentFilter {
    */
   async checkImage(bytes: Buffer): Promise<{ ok: boolean; reason?: string; result?: Record<string, string> }> {
     const key = this.cfg.vision.apiKey;
-    if (!key) return { ok: true };
+    if (!key) {
+      if (!this.cfg.vision.localModel) return { ok: true };
+      try {
+        const s = await scoreImage(bytes);
+        const v = verdictFromScores(s);
+        const result = Object.fromEntries(Object.entries(s).map(([k, p]) => [k, p.toFixed(3)]));
+        return { ...v, result: { engine: 'nsfwjs', ...result } };
+      } catch (e) {
+        // 모델을 쓸 수 없을 때는 막지 않고 기록만 한다(신고 후 숨김으로 대응).
+        console.warn('[사진 검사] 내장 모델 오류:', (e as Error).message);
+        return { ok: true };
+      }
+    }
     let json: any;
     try {
       const res = await fetch(`${this.cfg.vision.apiBase}/v1/images:annotate?key=${encodeURIComponent(key)}`, {

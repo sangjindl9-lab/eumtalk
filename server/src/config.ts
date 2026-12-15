@@ -48,7 +48,7 @@ export interface AppConfig {
     appleSandbox: boolean;
   };
   portone: { storeId: string; channelKey: string; apiSecret: string; apiBase: string };
-  vision: { apiKey: string | null; apiBase: string };
+  vision: { localModel: boolean; apiKey: string | null; apiBase: string };
   fcm: { tokenUrl: string; apiBase: string };
   /** 비어 있는 서비스를 채우는 시범 회원·모임·동네 글을 넣고 계속 최근처럼 유지할지 */
   demoSeed: boolean;
@@ -171,10 +171,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (iapMode === 'dev' && appEnv === 'production') {
     problems.push({ key: 'IAP_MODE', message: '스토어 결제 검증 설정이 없어 운영 환경에서 구매 처리가 중단된 상태입니다.', blocking: true });
   }
-  if (!env.GOOGLE_VISION_API_KEY) {
+  const localImageModel = env.IMAGE_FILTER_LOCAL !== 'off';
+  if (!env.GOOGLE_VISION_API_KEY && !localImageModel) {
     problems.push({
       key: 'IMAGE_FILTER',
-      message: '사진 유해 콘텐츠 자동 판별(GOOGLE_VISION_API_KEY)이 설정되지 않았습니다. 현재는 형식·크기 검사와 신고 후 숨김으로만 대응합니다.',
+      message: '사진 유해 콘텐츠 자동 판별이 꺼져 있습니다(GOOGLE_VISION_API_KEY 없음, IMAGE_FILTER_LOCAL=off). 현재는 형식·크기 검사와 신고 후 숨김으로만 대응합니다.',
       blocking: appEnv === 'production',
     });
   }
@@ -212,7 +213,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       apiSecret: env.PORTONE_API_SECRET || '',
       apiBase: (env.PORTONE_API_BASE || 'https://api.portone.io').replace(/\/$/, ''),
     },
-    vision: { apiKey: env.GOOGLE_VISION_API_KEY || null, apiBase: (env.GOOGLE_VISION_API_BASE || 'https://vision.googleapis.com').replace(/\/$/, '') },
+    vision: { localModel: localImageModel, apiKey: env.GOOGLE_VISION_API_KEY || null, apiBase: (env.GOOGLE_VISION_API_BASE || 'https://vision.googleapis.com').replace(/\/$/, '') },
     fcm: { tokenUrl: env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token', apiBase: (env.FCM_API_BASE || 'https://fcm.googleapis.com').replace(/\/$/, '') },
     // 시범 데이터: 개발 환경은 기본 꺼짐(통합 시험이 빈 DB를 전제로 한다), 그 외에는 기본 켜짐.
     demoSeed: ['on', 'true', '1'].includes((env.DEMO_SEED || '').toLowerCase())
